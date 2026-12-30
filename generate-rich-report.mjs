@@ -21,6 +21,26 @@ function shouldExcludeRepo(repoName) {
   return EXCLUDE_PATTERNS.some((p) => p.test(repoName));
 }
 
+function numstatPaths(fileField) {
+  return String(fileField || "")
+    .split(" => ")
+    .map((part) => part.replace(/[{}]/g, "").trim())
+    .filter(Boolean);
+}
+
+function isGeneratedDumpPath(fileField) {
+  return numstatPaths(fileField).some((filePath) => {
+    const normalized = filePath.replace(/\\/g, "/");
+    if (/(^|\/)data\/sweep_runs\//i.test(normalized)) return true;
+    if (/(^|\/)data\/results\/beam\/.+\/beam-output\//i.test(normalized)) return true;
+    if (!/(^|\/)data\/results\/.+\.(json|jsonl)$/i.test(normalized)) return false;
+    // Keep these exceptions case-sensitive: lowercase manifest.json files are dumps.
+    if (/(^|\/)MANIFEST\.json$/.test(normalized)) return false;
+    if (/(^|\/)shim_stats\.jsonl$/.test(normalized)) return false;
+    return true;
+  });
+}
+
 function loadConfigFile() {
   const configPath = path.join(process.cwd(), "config.json");
   if (!fs.existsSync(configPath)) return {};
@@ -502,6 +522,7 @@ async function fetchData({
         statLines.forEach((line) => {
           const [a, d, f] = line.split("\t");
           if (!f) return;
+          if (isGeneratedDumpPath(f)) return;
           const ad = parseInt(a, 10);
           const dd = parseInt(d, 10);
           if (!Number.isNaN(ad)) added += ad;

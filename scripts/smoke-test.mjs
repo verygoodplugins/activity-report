@@ -162,6 +162,67 @@ try {
   assert(data.diagnostics.scan.excludedRepos === 1, 'excludedRepos diagnostics incorrect');
   assert(data.diagnostics.prs.enabled === false, 'PR diagnostics should be disabled in no-prs mode');
 
+  const rootC = path.join(tempDir, 'Dump Projects');
+  const dumpRepo = path.join(rootC, 'repo-dumps');
+  initRepo(dumpRepo, 'repo-dumps', authorEmail);
+  fs.mkdirSync(path.join(dumpRepo, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(dumpRepo, 'data', 'results', 'run'), { recursive: true });
+  fs.writeFileSync(path.join(dumpRepo, 'src', 'app.js'), 'export const answer = 42;\n');
+  fs.writeFileSync(
+    path.join(dumpRepo, 'data', 'results', 'run', 'manifest.json'),
+    `${'{"id":"memory"}\n'.repeat(250)}`
+  );
+  fs.writeFileSync(
+    path.join(dumpRepo, 'data', 'results', 'run', 'probe.jsonl'),
+    `${'{"hit":true}\n'.repeat(40)}`
+  );
+  run('git', ['add', 'src/app.js', 'data/results/run/manifest.json', 'data/results/run/probe.jsonl'], {
+    cwd: dumpRepo,
+  });
+  const dumpDate = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  run('git', ['commit', '-m', 'docs(eval): record generated dump'], {
+    cwd: dumpRepo,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_DATE: dumpDate,
+      GIT_COMMITTER_DATE: dumpDate,
+    },
+  });
+  const dumpCache = path.join(tempDir, 'activity-data-dumps.json');
+  run(
+    process.execPath,
+    [
+      generatorScript,
+      '--paths',
+      rootC,
+      '--hours',
+      '48',
+      '--author',
+      authorEmail,
+      '--no-prs',
+      '--cache-file',
+      dumpCache,
+    ],
+    { cwd: tempDir }
+  );
+  const dumpData = JSON.parse(fs.readFileSync(dumpCache, 'utf-8'));
+  const dumpCommit = dumpData.commits.find(
+    (commit) => commit.repo === 'repo-dumps' && commit.headline === 'docs(eval): record generated dump'
+  );
+  assert(dumpCommit, 'dump commit missing from generated data');
+  assert(
+    dumpCommit.stats.added === 1,
+    `expected dump commit to count only the source line, got ${dumpCommit.stats.added}`
+  );
+  assert(
+    dumpCommit.files.every((file) => !String(file.file).startsWith('data/results/')),
+    `dump files should be omitted from commit stats, got ${JSON.stringify(dumpCommit.files)}`
+  );
+  assert(
+    dumpData.repos['repo-dumps'].additions === 2,
+    `expected repo dump additions to count README plus source only, got ${dumpData.repos['repo-dumps'].additions}`
+  );
+
   const workEmail = 'work@example.com';
   const repoWork = path.join(rootA, 'repo-work');
   initRepo(repoWork, 'repo-work', workEmail);
