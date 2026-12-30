@@ -33,6 +33,10 @@ function isGeneratedDumpPath(fileField) {
     const normalized = filePath.replace(/\\/g, "/");
     if (/(^|\/)data\/sweep_runs\//i.test(normalized)) return true;
     if (/(^|\/)data\/results\/beam\/.+\/beam-output\//i.test(normalized)) return true;
+    if (/(^|\/)data\/results\/.+\.md$/i.test(normalized)) {
+      const base = normalized.split("/").pop() || "";
+      return !/^SUMMARY-/i.test(base) && !/^README\.md$/i.test(base);
+    }
     if (!/(^|\/)data\/results\/.+\.(json|jsonl)$/i.test(normalized)) return false;
     // Keep these exceptions case-sensitive: lowercase manifest.json files are dumps.
     if (/(^|\/)MANIFEST\.json$/.test(normalized)) return false;
